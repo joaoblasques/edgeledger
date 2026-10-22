@@ -1,5 +1,7 @@
 # CLAUDE.md — EdgeLedger
 
+status: active
+
 **Purpose:** EdgeLedger is a two-year research system for prediction markets, built as a
 hiring portfolio for a quantitative researcher / trading-systems role on an event-contract desk.
 
