@@ -83,3 +83,9 @@ would call anyway.
 - `src/edgeledger/scheduled_run.py` — one cycle: ingest → forecast → archive → verify.
 - `src/edgeledger/archive.py` — bucket upload (B2 or R2), best-effort by design.
 - `docs/setup-scheduling.md` — the credential steps the operator must do by hand.
+
+## Amendment 2026-12-12: the log is sealed into gzip segments
+
+The 160 MiB/year estimate above was wrong: the log reached 100 MB after about two months (91,200 rows). GitHub then rejected every push (`GH001`, 100 MB file limit), so the 6-hourly run failed at "Commit the forecast log" from 2026-10-06 and no forecast after seq 91199 was saved.
+
+Fix: after the chain verifies, `seal_segment` moves an active file over 50 MB into `data/forecast_log.seg-<first seq>-<last seq>.jsonl.gz` (the exact bytes, gzip, checked by reading back). The active `forecast_log.jsonl` restarts empty. Nothing is edited: `seq` and `prev_row_hash` continue across the cut, and `read_rows` returns all segments then the active file, so `verify_chain` is unchanged. A verifier needs the segments plus the active file. The gap between seq 91199 and the first row after the fix is real: those forecasts were never made durable.

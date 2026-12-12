@@ -88,3 +88,21 @@ def test_seq_is_gapless_and_monotonic(tmp_path):
         row = _make_row(prev_row_hash=prev_hash, seq=seq)
         append_forecast(row, data_dir)
         prev_hash = row.row_hash
+
+
+def test_sealing_a_big_log_keeps_the_chain_whole_and_appendable(tmp_path):
+    """The log is cut into gzipped segments before GitHub's 100 MB push limit; the chain must not notice."""
+    from edgeledger.forecast.log import append_forecast, head_hash, read_rows, seal_segment, verify_chain
+
+    rows = []
+    for i in range(3):
+        rows.append(append_forecast(_make_row("genesis", i), tmp_path))
+    before = head_hash(tmp_path)
+    assert seal_segment(tmp_path, max_bytes=10) is not None
+    assert (tmp_path / "forecast_log.jsonl").stat().st_size == 0
+    assert head_hash(tmp_path) == before and len(read_rows(tmp_path)) == 3
+    append_forecast(_make_row("genesis", 3), tmp_path)  # continues the chain across the segment
+    all_rows = read_rows(tmp_path)
+    verify_chain(all_rows)
+    assert [r.seq for r in all_rows] == [0, 1, 2, 3]
+    assert seal_segment(tmp_path) is None  # under the size limit: nothing to do

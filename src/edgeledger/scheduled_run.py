@@ -38,7 +38,7 @@ from pathlib import Path
 import httpx
 
 from edgeledger.archive import archive_bronze
-from edgeledger.forecast.log import head_hash, read_rows, verify_chain
+from edgeledger.forecast.log import head_hash, read_rows, seal_segment, verify_chain
 from edgeledger.forecast.runner import run_market_mirror
 from edgeledger.ingest import (
     ingest_polymarket_books,
@@ -102,6 +102,7 @@ def run_cycle(
     verify_chain(rows)
     summary["log_rows"] = len(rows)
     summary["head_hash"] = head_hash(data_dir)
+    summary["sealed_segment"] = getattr(seal_segment(data_dir), "name", None)  # after the gate: only a verified chain is sealed
     summary["finished_utc"] = datetime.now(UTC).isoformat()
 
     return summary

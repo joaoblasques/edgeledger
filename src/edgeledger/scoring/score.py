@@ -33,6 +33,8 @@ from pathlib import Path
 
 import duckdb
 
+from edgeledger.forecast.log import log_files as log_files_of
+
 logger = logging.getLogger(__name__)
 
 VIEWS_SQL = Path(__file__).with_name("views.sql")
@@ -76,12 +78,12 @@ def build_connection(
     (invariant 1).
     """
     con = duckdb.connect()
-    log_path = data_dir / "forecast_log.jsonl"
+    log_files = [str(f) for f in log_files_of(data_dir)]
     snapshot_glob = str(data_dir / "bronze" / "venue_market_snapshot" / "*" / "*.jsonl")
     resolution_glob = str(data_dir / "bronze" / "resolution" / "*" / "*.jsonl")
 
-    if not log_path.exists():
-        raise FileNotFoundError(f"no forecast log at {log_path}")
+    if not log_files:
+        raise FileNotFoundError(f"no forecast log in {data_dir}")
 
     # The probability columns are Decimal in the schema and therefore JSON *strings* on
     # disk — `str(Decimal)` is what keeps a row's hash stable (see forecast/log.py). That
@@ -96,7 +98,7 @@ def build_connection(
         )
         FROM read_json_auto(?, format='newline_delimited')
         """,
-        [str(log_path)],
+        [log_files],
     )
 
     # Bronze may legitimately be absent locally: the log is committed to git, bronze is

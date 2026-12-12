@@ -11,6 +11,7 @@ is exported, so adding one would fail the suite — which is the point.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import logging
@@ -108,13 +109,63 @@ def _log_path(data_dir: Path) -> Path:
     return data_dir / "forecast_log.jsonl"
 
 
+SEGMENT_GLOB = "forecast_log.seg-*.jsonl.gz"
+# GitHub rejects a pushed file over 100 MB; seal well below it. The active file is what is
+# left after sealing, so it never gets near the limit between two runs.
+SEAL_BYTES = 50 * 1024 * 1024
+
+
+def log_files(data_dir: Path) -> list[Path]:
+    """Sealed segments (oldest first, names carry zero-padded seq) then the active file, non-empty only."""
+    active = _log_path(data_dir)
+    files = sorted(data_dir.glob(SEGMENT_GLOB))
+    if active.exists() and active.stat().st_size:
+        files.append(active)
+    return files
+
+
+def iter_log_lines(data_dir: Path):
+    """Every JSONL line of the whole log in seq order, across sealed segments and the active file."""
+    for path in log_files(data_dir):
+        opener = gzip.open if path.suffix == ".gz" else open
+        with opener(path, "rt", encoding="utf-8") as handle:
+            for line in handle:
+                if line.strip():
+                    yield line
+
+
 def read_rows(data_dir: Path) -> list[ForecastLogRow]:
     """Read every row, in seq order. Empty list if the log does not exist yet."""
-    path = _log_path(data_dir)
-    if not path.exists():
-        return []
-    with path.open("r", encoding="utf-8") as handle:
-        return [ForecastLogRow.model_validate_json(line) for line in handle if line.strip()]
+    return [ForecastLogRow.model_validate_json(line) for line in iter_log_lines(data_dir)]
+
+
+def seal_segment(data_dir: Path, *, max_bytes: int = SEAL_BYTES) -> Path | None:
+    """Move a big active file into a gzipped segment, losing nothing.
+
+    Rows are never edited: the segment holds the exact bytes of the active file, and the
+    chain simply continues in the next active file (seq and prev_row_hash carry over, so
+    verify_chain over read_rows() is unchanged). Refuses to drop the active file unless
+    the gzip reads back byte-identical.
+    """
+    active = _log_path(data_dir)
+    if not active.exists() or active.stat().st_size <= max_bytes:
+        return None
+    raw = active.read_bytes()
+    rows = [json.loads(line) for line in raw.decode("utf-8").splitlines() if line.strip()]
+    seg = data_dir / f"forecast_log.seg-{rows[0]['seq']:08d}-{rows[-1]['seq']:08d}.jsonl.gz"
+    tmp = seg.with_name(seg.name + ".tmp")
+    with tmp.open("wb") as out, gzip.GzipFile(fileobj=out, mode="wb", mtime=0) as gz:  # mtime=0: reproducible bytes
+        gz.write(raw)
+        gz.flush()
+        out.flush()
+        os.fsync(out.fileno())
+    if gzip.decompress(tmp.read_bytes()) != raw:
+        tmp.unlink()
+        raise RuntimeError("segment did not read back identical; active log left untouched")
+    os.replace(tmp, seg)
+    with active.open("wb") as handle:  # the active file restarts empty; the chain head lives in the segment
+        os.fsync(handle.fileno())
+    return seg
 
 
 def head_hash(data_dir: Path) -> str:

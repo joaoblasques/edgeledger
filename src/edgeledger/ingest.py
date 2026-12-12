@@ -29,6 +29,7 @@ from edgeledger.bronze.schemas import (
 from edgeledger.bronze.writers import read_rows as read_bronze_rows
 from edgeledger.bronze.writers import write_rows
 from edgeledger.clients.kalshi import KalshiClient
+from edgeledger.forecast.log import iter_log_lines
 from edgeledger.clients.polymarket import (
     PolymarketClient,
     parse_gamma_market,
@@ -375,21 +376,14 @@ def forecast_market_ids(data_dir: Path, *, venue: str) -> list[str]:
     Read straight off the log rather than from bronze: the log is the definitive record of
     what was forecast, and it is the set that actually needs outcomes.
     """
-    log_path = data_dir / "forecast_log.jsonl"
-    if not log_path.exists():
-        return []
-
     ordered: dict[str, None] = {}
-    with log_path.open("r", encoding="utf-8") as handle:
-        for line in handle:
-            if not line.strip():
-                continue
-            try:
-                row = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if row.get("venue") == venue and row.get("venue_market_id"):
-                ordered[str(row["venue_market_id"])] = None
+    for line in iter_log_lines(data_dir):
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if row.get("venue") == venue and row.get("venue_market_id"):
+            ordered[str(row["venue_market_id"])] = None
     # Reversed so the most recently forecast markets are polled first: they are the ones
     # nearest to resolving, and a truncated run should cover those rather than the oldest.
     return list(reversed(list(ordered)))
