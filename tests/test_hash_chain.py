@@ -106,3 +106,13 @@ def test_sealing_a_big_log_keeps_the_chain_whole_and_appendable(tmp_path):
     verify_chain(all_rows)
     assert [r.seq for r in all_rows] == [0, 1, 2, 3]
     assert seal_segment(tmp_path) is None  # under the size limit: nothing to do
+
+
+def test_sealing_survives_unicode_line_separators_inside_a_row(tmp_path):
+    """U+2028/U+0085 in a market question are legal JSON text; sealing must not split the row there."""
+    from edgeledger.forecast.log import append_forecast, read_rows, seal_segment, verify_chain
+
+    row = _make_row("genesis", 0).model_copy(update={"market_question": "Will X happen\u0085?"})
+    append_forecast(row, tmp_path)
+    assert seal_segment(tmp_path, max_bytes=10) is not None
+    verify_chain(read_rows(tmp_path))

@@ -151,7 +151,7 @@ def seal_segment(data_dir: Path, *, max_bytes: int = SEAL_BYTES) -> Path | None:
     if not active.exists() or active.stat().st_size <= max_bytes:
         return None
     raw = active.read_bytes()
-    rows = [json.loads(line) for line in raw.decode("utf-8").splitlines() if line.strip()]
+    rows = [json.loads(line) for line in raw.decode("utf-8").split("\n") if line.strip()]  # not splitlines(): it also splits on U+2028 inside strings
     seg = data_dir / f"forecast_log.seg-{rows[0]['seq']:08d}-{rows[-1]['seq']:08d}.jsonl.gz"
     tmp = seg.with_name(seg.name + ".tmp")
     with tmp.open("wb") as out, gzip.GzipFile(fileobj=out, mode="wb", mtime=0) as gz:  # mtime=0: reproducible bytes
