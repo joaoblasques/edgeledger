@@ -1,6 +1,6 @@
 {
-  "head_hash": "17ae8b2fd65f6c447246d1e7b9cd6d3e9e0e1051e8fc35746a8d3e3faf55b8ec",
-  "log_rows": 102000,
-  "as_of_utc": "2026-12-26T06:14:24.232056+00:00",
+  "head_hash": "0db9ba2e719c6698ab787e7b418773ba7cb5e74ba91d433dd44ca3b4840a8500",
+  "log_rows": 102400,
+  "as_of_utc": "2026-12-26T13:28:46.867405+00:00",
   "resolutions_polled": 0
 }
